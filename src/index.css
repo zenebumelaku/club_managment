@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@theme {
+  --color-university-blue: #004B87;
+  --color-primary: #004B87;
+  --color-on-primary: #FFFFFF;
+  --color-primary-hover: #003461;
+  --color-primary-container: #EAF1FF;
+  --color-on-primary-container: #00315C;
+  --color-secondary: #795900;
+  --color-on-secondary: #FFFFFF;
+  --color-secondary-container: #FFEFD5;
+  --color-on-secondary-container: #402D00;
+  --color-gold: #F6BE39;
+  --color-on-gold: #261A00;
+  --color-surface: #F8FAFC;
+  --color-surface-container-lowest: #FFFFFF;
+  --color-surface-container-low: #F1F5F9;
+  --color-surface-container: #E5EEFF;
+  --color-surface-container-high: #DCE9FF;
+  --color-on-surface: #0B1C30;
+  --color-on-surface-variant: #424750;
+  --color-outline: #68788F;
+  --color-outline-variant: #DEE2EE;
+  --color-success: #006D30;
+  --color-on-success: #FFFFFF;
+  --color-success-container: #C5FFCA;
+  --color-on-success-container: #00210A;
+  --color-warning: #904D00;
+  --color-on-warning: #FFFFFF;
+  --color-warning-container: #FFDCC3;
+  --color-on-warning-container: #2F1500;
+  --color-error: #BA1A1A;
+  --color-on-error: #FFFFFF;
+  --color-error-container: #FFDAD6;
+  --color-on-error-container: #690005;
+  --color-shadow: #0B1C30;
+  --color-scrim: #0B1C30;
+
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-headline: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-title: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-label: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-body);
+    color: var(--color-on-surface);
+    background-color: var(--color-surface);
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

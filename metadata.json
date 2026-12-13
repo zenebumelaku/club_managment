@@ -1,0 +1,6 @@
+{
+  "name": "UniSphere AAU Club Management System",
+  "description": "Addis Ababa University student club management, event RSVP, QR attendance check-in, and administrative oversight portal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

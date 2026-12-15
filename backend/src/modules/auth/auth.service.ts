@@ -58,3 +58,12 @@ export async function login(input: LoginInput) {
     user: safeUser,
   };
 }
+
+export async function getCurrentUser(userId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: publicUserSelect,
+  });
+  if (!user) throw ApiError.notFound('User not found');
+  return user;
+}

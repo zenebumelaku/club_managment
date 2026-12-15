@@ -10,8 +10,9 @@ import {
   updateProfileController,
   listUsersController,
   updateRoleController,
+  updateStatusController
 } from './users.controller';
-import { userIdParamSchema, updateProfileSchema, listUsersQuerySchema, updateRoleSchema } from './users.validation';
+import { userIdParamSchema, updateProfileSchema, listUsersQuerySchema, updateRoleSchema, updateStatusSchema } from './users.validation';
 
 const router = Router();
 
@@ -48,6 +49,13 @@ router.patch(
   requireAdmin,
   validateRequest({ params: userIdParamSchema, body: updateRoleSchema }),
   asyncHandler(updateRoleController),
+);
+
+router.patch(
+  '/:id/status',
+  requireAdmin,
+  validateRequest({ params: userIdParamSchema, body: updateStatusSchema }),
+  asyncHandler(updateStatusController),
 );
 
 export default router;

@@ -73,6 +73,10 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
 
   if (!user) throw ApiError.unauthorized('User no longer exists');
 
+  if (user.status !== 'Active') {
+      throw new ApiError(403, 'ACCOUNT_INACTIVE', 'This account is inactive');
+    }
+
   if (
     typeof payload.tokenVersion !== 'number' ||
     payload.tokenVersion !== user.tokenVersion
@@ -80,9 +84,7 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
     throw ApiError.unauthorized('Token has been invalidated');
   }
 
-  if (user.status !== 'Active') {
-    throw new ApiError(403, 'ACCOUNT_INACTIVE', 'This account is inactive');
-  }
+  
 
   req.user = { id: user.id, email: user.email, role: user.role };
   next();

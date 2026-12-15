@@ -22,6 +22,11 @@ export const updateRoleSchema = z.object({
   role: z.nativeEnum(UserRole),
 }).strict();
 
+export const updateStatusSchema = z.object({
+  status: z.enum(['Active', 'Inactive']),
+}).strict();
+
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;
 export type UpdateRoleInput = z.infer<typeof updateRoleSchema>;
+export type UpdateStatusInput = z.infer<typeof updateStatusSchema>;

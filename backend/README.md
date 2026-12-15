@@ -1,0 +1,377 @@
+# UniSphere AAU Club Management System: Backend
+
+Express 4 + TypeScript (strict) + PostgreSQL + Prisma. This is the **foundation** other modules build on:
+users, academic years, registrar sync, audit/activity logs, auth middleware, standard response format.
+
+Everything backend lives in `backend/` and is standalone (its own `package.json`, `tsconfig.json`, `.env`).
+The Vite/React frontend at the repo root is untouched.
+
+---
+
+## 1. Requirements
+
+- Node.js 18.18+ (20 LTS recommended) and npm
+- PostgreSQL 14+ (local install **or** Docker)
+- Git, VS Code
+
+Check in PowerShell:
+
+```powershell
+node -v
+npm -v
+git --version
+```
+
+## 2. Install
+
+```powershell
+cd backend
+npm install
+```
+
+`npm install` also runs `prisma generate` (postinstall).
+
+## 3. Environment setup
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Open `backend/.env` and set at least:
+
+| Variable | Notes |
+|---|---|
+| `DATABASE_URL` | Postgres connection string |
+| `DATABASE_URL_TEST` | Optional, recommended. Used instead of `DATABASE_URL` when `NODE_ENV=test` |
+| `JWT_SECRET` | 32+ random characters. Generate: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
+| `CORS_ORIGIN` | Comma-separated allowed origins. Vite dev server = `http://localhost:3000` |
+| `PORT` | Default `4000` |
+| `API_PREFIX` | Default `/api/v1` |
+| `JWT_EXPIRES_IN` | Default `1h` |
+| `BCRYPT_ROUNDS` | Default `10` (minimum `10`) |
+| `LOG_LEVEL` | `info` by default |
+
+The server **refuses to start** if required variables are missing or invalid. `.env` is git-ignored; never commit it.
+
+## 4. PostgreSQL setup
+
+Optional local Docker (PowerShell, one line):
+
+```powershell
+docker run --name unisphere-pg -e POSTGRES_USER=unisphere -e POSTGRES_PASSWORD=unisphere_dev -e POSTGRES_DB=unisphere -p 5432:5432 -d postgres:16
+```
+
+Matching `.env` value:
+
+```
+DATABASE_URL="postgresql://unisphere:unisphere_dev@localhost:5432/unisphere?schema=public"
+```
+
+Create a separate test database (recommended):
+
+```powershell
+docker exec -it unisphere-pg psql -U unisphere -c "CREATE DATABASE unisphere_test;"
+```
+
+```
+DATABASE_URL_TEST="postgresql://unisphere:unisphere_dev@localhost:5432/unisphere_test?schema=public"
+```
+
+Next time: `docker start unisphere-pg`.
+
+## 5. Migrate and seed
+
+```powershell
+npx prisma migrate dev     # applies prisma/migrations to an empty DB
+npm run seed               # idempotent demo data
+```
+
+Apply migrations to the **test** database too (Prisma reads `DATABASE_URL`, so override it for this one command):
+
+```powershell
+$env:DATABASE_URL = "postgresql://unisphere:unisphere_dev@localhost:5432/unisphere_test?schema=public"
+npx prisma migrate deploy
+Remove-Item Env:DATABASE_URL
+```
+
+> The initial migration is hand-written because it contains a **partial unique index**
+> (`AcademicYear_single_active_idx`) that Prisma's schema language cannot express. It guarantees at most
+> one active academic year. If a later `migrate dev` ever offers to drop that index, decline and keep it.
+
+## 6. Run
+
+```powershell
+npm run dev        # tsx watch, auto-reload
+npm run build      # prisma generate + tsc -> dist/
+npm start          # node dist/server.js
+npm run typecheck  # tsc --noEmit
+```
+
+Check it: <http://localhost:4000/api/v1/health>
+
+## 7. Tests
+
+```powershell
+npm test
+```
+
+| File | Needs DB? | Checks |
+|---|---|---|
+| `tests/db.test.ts` | yes | `SELECT 1` succeeds |
+| `tests/health.test.ts` | yes | `GET /api/v1/health` -> 200 + standard envelope |
+| `tests/validation.test.ts` | yes | invalid input -> 400 + error envelope; missing token -> 401 |
+| `tests/errorHandler.test.ts` | no | thrown `ApiError` -> standard error envelope |
+
+Tests use `DATABASE_URL_TEST` when set. `validation.test.ts` creates one temporary user and deletes it afterwards; nothing else is written.
+
+## 8. API endpoints
+
+Base path `/api/v1`. All routes except health require `Authorization: Bearer <jwt>`.
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | `/health` | public | `SELECT 1` health check (503 if DB down) |
+| GET | `/audit-logs` | admin | Paginated audit log (filters: `action`, `entityType`, `entityId`, `actorId`, `from`, `to`) |
+| GET | `/academic-years` | any user | List (paginated) |
+| GET | `/academic-years/active` | any user | Current active year (404 if none) |
+| POST | `/academic-years` | admin | Create `{ name: "2027/28", startDate, endDate }` (dates `YYYY-MM-DD`) |
+| PATCH | `/academic-years/:id` | admin | Update name / dates |
+| PATCH | `/academic-years/:id/activate` | admin | Make this the single active year |
+| GET | `/registrar/sync/status` | admin | Last job, last completed run, open warning count |
+| GET | `/registrar/sync/history` | admin | Paginated sync jobs |
+| POST | `/registrar/sync` | admin | `{ dryRun: boolean, source?: "csv" }` |
+| GET | `/registrar/warnings` | admin | Paginated; filters `resolved`, `jobId`, `studentId` |
+| PATCH | `/registrar/warnings/:id/resolve` | admin | `{ resolution: "Applied" \| "Dismissed", note? }` |
+
+Success envelope:
+
+```json
+{ "success": true, "message": "Request completed successfully", "data": {}, "meta": null }
+```
+
+Error envelope:
+
+```json
+{ "success": false, "message": "An error occurred", "error": { "code": "VALIDATION_ERROR", "details": [] }, "requestId": "uuid" }
+```
+
+Paginated lists put `{ page, pageSize, total, totalPages }` in `meta` (query: `?page=1&pageSize=20`, max 100).
+
+## 9. Database relationships (text ERD)
+
+```
+User 1---* AcademicYear           (createdById, updatedById; SET NULL on delete)
+User 1---* AcademicYearSetting    (updatedById)
+AcademicYear 1---* AcademicYearSetting   (CASCADE; unique per [academicYearId, key])
+User 1---* RegistrarSyncJob       (triggeredById)
+RegistrarSyncJob 1---* RegistrarSyncRecord   (CASCADE)
+RegistrarSyncJob 1---* RegistrarSyncWarning  (CASCADE)
+RegistrarSyncRecord 1---* RegistrarSyncWarning (recordId, SET NULL)
+User 1---* RegistrarSyncWarning   (resolvedById)
+ActivityLog / AuditLog: standalone, append-only. actorId is NOT a FK so history survives user changes.
+```
+
+Key constraints: `User.email` unique, `User.identifier` unique (student/staff ID, links registrar data to users),
+`AcademicYear.name` unique, partial unique index so only one `isActive = true` row can exist.
+All timestamps are `timestamptz`, stored in UTC. Roles and statuses are Postgres enums whose values match
+`src/types/unisphere.ts` (`student | officer | admin`, `Active | Inactive`).
+
+## 10. Auth interfaces
+
+There is **no login endpoint yet** (another teammate's feature). Until then:
+
+```powershell
+npm run dev:token -- admin      # or officer / student / an email
+```
+
+prints a ready-to-use `Authorization: Bearer ...` value for a seeded user. It is disabled in production.
+
+Using the middleware in a route:
+
+```ts
+import { authenticate } from '../../middleware/authenticate';
+import { authorize, requireAdmin, requireOfficer, requireStudent } from '../../middleware/authorize';
+
+router.use(authenticate);                                  // every route below needs a valid JWT
+router.get('/mine', requireStudent, handler);              // students only
+router.post('/', requireOfficer, handler);                 // officers only
+router.delete('/:id', requireAdmin, handler);              // admins only
+router.patch('/:id', authorize('officer', 'admin'), handler); // several roles
+```
+
+- `authenticate` verifies the JWT (HS256), reloads the user from the DB, rejects missing users (401) and inactive users (403 `ACCOUNT_INACTIVE`), then sets `req.user = { id, email, role }`.
+- `authorize(...roles)` is an **exact** match. `requireOfficer` does not let admins through.
+- `signAccessToken(user)` (in `authenticate.ts`) creates tokens. The future login endpoint should call it after `bcrypt.compare`.
+- Never return `passwordHash`: always use `select`, or strip it before responding.
+
+## 11. How to add a new module (worked example)
+
+Use `src/modules/academic-years/` as the template. Say you own **clubs**:
+
+**Step 1. Prisma model** (in `prisma/schema.prisma`; UUID PK, timestamptz, indexes):
+
+```prisma
+model Club {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+```
+
+Then run `npx prisma migrate dev --name add_club` (see section 12).
+
+**Step 2. Create the folder** `src/modules/clubs/` with three files (no repository/types files):
+
+`clubs.schema.ts` (zod validation):
+
+```ts
+import { z } from 'zod';
+import { paginationQuerySchema } from '../../utils/apiResponse';
+
+export const idParamSchema = z.object({ id: z.string().uuid() });
+export const listClubsQuerySchema = paginationQuerySchema;
+export const createClubSchema = z.object({ name: z.string().trim().min(2).max(120) }).strict();
+export type CreateClubInput = z.infer<typeof createClubSchema>;
+```
+
+`clubs.service.ts` (all business logic; transaction + audit for writes):
+
+```ts
+import { prisma } from '../../config/database';
+import { buildPaginationMeta, paginationArgs, type PaginationQuery } from '../../utils/apiResponse';
+import { auditContext, recordAudit } from '../../utils/audit';
+import type { CreateClubInput } from './clubs.schema';
+
+type Ctx = ReturnType<typeof auditContext>;
+
+export async function listClubs(q: PaginationQuery) {
+  const [items, total] = await Promise.all([
+    prisma.club.findMany({ orderBy: { name: 'asc' }, ...paginationArgs(q) }),
+    prisma.club.count(),
+  ]);
+  return { items, meta: buildPaginationMeta(q.page, q.pageSize, total) };
+}
+
+export async function createClub(input: CreateClubInput, ctx: Ctx) {
+  return prisma.$transaction(async (tx) => {
+    const club = await tx.club.create({ data: { name: input.name } });
+    await recordAudit(
+      { ...ctx, action: 'club.create', entityType: 'Club', entityId: club.id, metadata: { name: club.name } },
+      tx, // same transaction: audit row commits or rolls back with the change
+    );
+    return club;
+  });
+}
+```
+
+`clubs.routes.ts` (thin: auth -> validate -> call service -> `sendSuccess`):
+
+```ts
+import { Router } from 'express';
+import { authenticate } from '../../middleware/authenticate';
+import { requireAdmin } from '../../middleware/authorize';
+import { validateRequest } from '../../middleware/validateRequest';
+import { sendSuccess, type PaginationQuery } from '../../utils/apiResponse';
+import { asyncHandler } from '../../utils/asyncHandler';
+import { auditContext } from '../../utils/audit';
+import { createClubSchema, listClubsQuerySchema, type CreateClubInput } from './clubs.schema';
+import { createClub, listClubs } from './clubs.service';
+
+const router = Router();
+router.use(authenticate);
+
+router.get('/', validateRequest({ query: listClubsQuerySchema }), asyncHandler(async (req, res) => {
+  const { items, meta } = await listClubs(req.query as unknown as PaginationQuery);
+  sendSuccess(res, items, { meta });
+}));
+
+router.post('/', requireAdmin, validateRequest({ body: createClubSchema }), asyncHandler(async (req, res) => {
+  sendSuccess(res, await createClub(req.body as CreateClubInput, auditContext(req)), { statusCode: 201 });
+}));
+
+export default router;
+```
+
+**Step 3. Register the router** in `src/routes/index.ts`:
+
+```ts
+import clubsRouter from '../modules/clubs/clubs.routes';
+// ...
+router.use('/clubs', clubsRouter);
+```
+
+**Step 4.** Run `npm run typecheck`, try it with `npm run dev:token`, add tests if you like, commit.
+
+Rules of thumb: throw `ApiError` for expected failures (`ApiError.notFound()`, `.conflict()`, ...); always wrap
+async handlers in `asyncHandler`; always respond through `sendSuccess`; audit every mutation with `recordAudit`.
+
+## 12. How to add a migration
+
+1. Edit `prisma/schema.prisma`.
+2. Create and apply the migration:
+
+   ```powershell
+   npx prisma migrate dev --name <short_snake_case_name>
+   ```
+
+   This generates `prisma/migrations/<timestamp>_<name>/migration.sql`, applies it and regenerates the client. **Commit the new folder.**
+3. If your tables need demo data, add it to `prisma/seed.ts` using `upsert` / find-then-create so it stays idempotent, then run `npm run seed`.
+4. Teammates pull and run `npx prisma migrate dev`. Production/CI uses `npx prisma migrate deploy`.
+5. Never edit a migration that has already been merged; add a new one instead.
+6. Prisma cannot express partial indexes or check constraints. Add those by hand inside the migration SQL
+   (`npx prisma migrate dev --create-only --name <name>`, edit the file, then run `npx prisma migrate dev`).
+
+## 13. Registrar sync and the CSV provider
+
+There is no real AAU registrar API in this project, and none is invented. A `RegistrarProvider` interface
+(`registrar.schema.ts`) is implemented by `CsvRegistrarProvider` (`csvProvider.ts`), which reads
+`prisma/sample-registrar.csv`:
+
+```
+studentId,fullName,department,status,email
+UGR/4821/15,Abebe Bikila,Computer Science,Enrolled,abebe.bikila@aau.edu.et
+```
+
+`status` is `Enrolled`, `Graduated` or `Withdrawn`. Students are matched to users by `User.identifier`.
+
+Checks per student: **missing student** (no local account), **department mismatch**, **graduated but still active**,
+**withdrawn but still active**.
+
+- **Dry run** (`{ "dryRun": true }`): compares and returns the findings; stores only a job summary + audit entry.
+- **Real run** (`{ "dryRun": false }`): also stores the registrar records and warnings. Warnings already open for the same student and type are not duplicated.
+- Neither mode changes any user. Only an admin resolving a warning as `Applied` deactivates a user (soft, never deleted) or copies the registrar department. `Dismissed` changes nothing. Admin accounts are never deactivated this way. Every sync and resolution is written to the audit log.
+
+**Replacing the CSV provider with a real integration**
+
+1. Create e.g. `src/modules/registrar-sync/aauApiProvider.ts` implementing `RegistrarProvider`
+   (`name` + `fetchStudents(): Promise<RegistrarStudent[]>`). Validate every row with `registrarStudentSchema`
+   and throw `RegistrarProviderError` for upstream problems.
+2. In `registrar.service.ts`, register it: `const providers = { csv: ..., aau: () => new AauApiProvider() }`.
+3. In `registrar.schema.ts`, extend the enum: `source: z.enum(['csv', 'aau']).optional()`.
+4. Add the new credentials/URL to `env.ts` and `.env.example`. No other code changes.
+
+## 14. Demo seed credentials (development only)
+
+| Role | Email | Password |
+|---|---|---|
+| student | `abebe.bikila@aau.edu.et` | `Student@12345` |
+| officer | `dawit.mekonnen@aau.edu.et` | `Officer@12345` |
+| admin | `tigist.tadesse@aau.edu.et` | `Admin@12345` |
+
+The seed refuses to run when `NODE_ENV=production`. Passwords are stored only as bcrypt hashes.
+Seed also creates academic years `2025/26` (inactive) and `2026/27` (active).
+The sample CSV is designed so a sync against these users produces warnings (department mismatch for Abebe,
+graduated-but-active for Dawit, plus missing students).
+
+## 15. Try it quickly (PowerShell)
+
+```powershell
+npm run dev:token -- admin          # copy the token after "Bearer "
+$h = @{ Authorization = "Bearer PASTE_TOKEN_HERE" }
+
+Invoke-RestMethod http://localhost:4000/api/v1/health
+Invoke-RestMethod http://localhost:4000/api/v1/academic-years/active -Headers $h
+Invoke-RestMethod -Method Post http://localhost:4000/api/v1/registrar/sync -Headers $h -ContentType 'application/json' -Body '{"dryRun":true}'
+Invoke-RestMethod http://localhost:4000/api/v1/audit-logs -Headers $h
+```

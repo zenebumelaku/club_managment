@@ -6,8 +6,9 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import {
   getUserController,
   requireSelfOrAdmin,
+  updateProfileController,
 } from './users.controller';
-import { userIdParamSchema } from './users.validation';
+import { userIdParamSchema, updateProfileSchema } from './users.validation';
 
 const router = Router();
 
@@ -19,5 +20,16 @@ router.get(
   requireSelfOrAdmin,
   asyncHandler(getUserController)
 );
+
+router.patch(
+  '/:id',
+  validateRequest({
+    params: userIdParamSchema,
+    body: updateProfileSchema,
+  }),
+  requireSelfOrAdmin,
+  asyncHandler(updateProfileController),
+);
+
 
 export default router;

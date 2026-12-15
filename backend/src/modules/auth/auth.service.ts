@@ -4,6 +4,9 @@ import { prisma } from '../../db/client';
 import { signAccessToken } from '../../middleware/authenticate';
 import { ApiError } from '../../utils/errors';
 import type { LoginInput } from './auth.validation';
+import { recordAudit, type AuditEntry } from '../../utils/audit';
+
+type AuditContext = Pick<AuditEntry, 'actorId' | 'actorRole' | 'requestId'>;
 
 const publicUserSelect = {
   id: true,
@@ -23,6 +26,7 @@ export async function login(input: LoginInput) {
     select: {
       ...publicUserSelect,
       passwordHash: true,
+      tokenVersion: true,
     },
   });
 
@@ -50,7 +54,7 @@ export async function login(input: LoginInput) {
 
   const accessToken = signAccessToken(user);
 
-  const { passwordHash: _passwordHash, ...safeUser } = user;
+  const { passwordHash: _passwordHash, tokenVersion: _tokenVersion, ...safeUser } = user;
 
   return {
     accessToken,
@@ -66,4 +70,23 @@ export async function getCurrentUser(userId: string) {
   });
   if (!user) throw ApiError.notFound('User not found');
   return user;
+}
+
+export async function logout(userId: string, ctx: AuditContext) {
+  // Version bump invalidates all access tokens issued before this logout.
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.user.update({
+      where: { id: userId },
+      data: { tokenVersion: { increment: 1 } },
+      select: { id: true },
+    });
+    await recordAudit({
+      ...ctx,
+      action: 'auth.logout',
+      entityType: 'User',
+      entityId: userId,
+      metadata: { sessionsInvalidated: 'all' },
+    }, tx);
+    return updated;
+  });
 }

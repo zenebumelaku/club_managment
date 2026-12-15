@@ -25,6 +25,7 @@ async function createUser(role: 'student' | 'officer' | 'admin', status: 'Active
       department: 'Testing',
       role,
       status,
+      tokenVersion: 0,
     },
   });
 }
@@ -39,6 +40,7 @@ describe('authentication endpoints', () => {
         identifier: `AUTH/${suffix}`,
         department: 'Testing',
         role: 'student',
+        tokenVersion: 0,
       },
     });
     userId = student.id;
@@ -93,12 +95,40 @@ describe('authentication endpoints', () => {
     expect(res.body.data.passwordHash).toBeUndefined();
   });
 
-  it('invalidates the current token on logout', async () => {
-    const res = await request(app).post('/api/v1/auth/logout').set('Authorization', `Bearer ${studentToken}`);
-    expect(res.status).toBe(200);
-    const followUp = await request(app).get('/api/v1/auth/me').set('Authorization', `Bearer ${studentToken}`);
-    expect(followUp.status).toBe(401);
-  });
+  
+it('invalidates the current token on logout but allows a fresh login', async () => {
+  // 1. Log out using the existing token.
+  const logoutRes = await request(app)
+    .post('/api/v1/auth/logout')
+    .set('Authorization', `Bearer ${studentToken}`);
+
+  expect(logoutRes.status).toBe(200);
+
+  // 2. The old token must no longer work.
+  const oldTokenRes = await request(app)
+    .get('/api/v1/auth/me')
+    .set('Authorization', `Bearer ${studentToken}`);
+
+  expect(oldTokenRes.status).toBe(401);
+
+  // 3. Login again to obtain a token with the updated tokenVersion.
+  const loginRes = await request(app)
+    .post('/api/v1/auth/login')
+    .send({ email, password });
+
+  expect(loginRes.status).toBe(200);
+
+  const newToken = loginRes.body.data.accessToken;
+
+  // 4. The new token must work.
+  const newTokenRes = await request(app)
+    .get('/api/v1/auth/me')
+    .set('Authorization', `Bearer ${newToken}`);
+
+  expect(newTokenRes.status).toBe(200);
+  expect(newTokenRes.body.data.id).toBe(userId);
+});
+
 
   it('requires authentication for /auth/me', async () => {
     const res = await request(app).get('/api/v1/auth/me');

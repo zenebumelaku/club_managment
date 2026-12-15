@@ -10,15 +10,29 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 interface AccessTokenPayload extends jwt.JwtPayload {
   email?: string;
   role?: UserRole;
+  tokenVersion?: number;
 }
 
 /** Signs an access token. Used by tests, scripts and (later) the login endpoint. */
-export function signAccessToken(user: { id: string; email: string; role: UserRole }): string {
-  return jwt.sign({ email: user.email, role: user.role }, env.JWT_SECRET, {
-    subject: user.id,
-    algorithm: 'HS256',
-    expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
-  });
+export function signAccessToken(user: {
+  id: string;
+  email: string;
+  role: UserRole;
+  tokenVersion: number;
+}): string {
+  return jwt.sign(
+    {
+      email: user.email,
+      role: user.role,
+      tokenVersion: user.tokenVersion,
+    },
+    env.JWT_SECRET,
+    {
+      subject: user.id,
+      algorithm: 'HS256',
+      expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
+    }
+  );
 }
 
 /**
@@ -48,9 +62,24 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
 
   const user = await prisma.user.findUnique({
     where: { id: payload.sub },
-    select: { id: true, email: true, role: true, status: true },
+    select: {
+      id: true,
+      email: true,
+      role: true,
+      status: true,
+      tokenVersion: true,
+    },
   });
+
   if (!user) throw ApiError.unauthorized('User no longer exists');
+
+  if (
+    typeof payload.tokenVersion !== 'number' ||
+    payload.tokenVersion !== user.tokenVersion
+  ) {
+    throw ApiError.unauthorized('Token has been invalidated');
+  }
+
   if (user.status !== 'Active') {
     throw new ApiError(403, 'ACCOUNT_INACTIVE', 'This account is inactive');
   }

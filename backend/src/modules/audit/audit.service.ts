@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { prisma } from '../../config/database';
+import { prisma } from '../../db/client';
 import { buildPaginationMeta, paginationArgs, paginationQuerySchema } from '../../utils/apiResponse';
 
 export const auditListQuerySchema = paginationQuerySchema.extend({

@@ -1,5 +1,5 @@
 import { app } from './app';
-import { disconnectDatabase } from './config/database';
+import { disconnectDatabase } from './db/client';
 import { env } from './config/env';
 import { logger } from './config/logger';
 

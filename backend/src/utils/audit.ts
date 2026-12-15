@@ -1,6 +1,6 @@
 import type { Prisma, UserRole } from '@prisma/client';
 import type { Request } from 'express';
-import { prisma } from '../config/database';
+import { prisma } from '../db/client';
 import { getRequestId } from './apiResponse';
 
 const SENSITIVE_KEY = /password|passwordhash|token|secret|authorization|cookie|jwt/i;

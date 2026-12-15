@@ -6,7 +6,7 @@
  *   npm run dev:token -- student
  *   npm run dev:token -- someone@aau.edu.et
  */
-import { prisma } from '../src/config/database';
+import { prisma } from '../src/db/client';
 import { env } from '../src/config/env';
 import { signAccessToken } from '../src/middleware/authenticate';
 

@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { Prisma, RegistrarSyncWarning, SyncActionLabel, SyncWarningType } from '@prisma/client';
-import { prisma } from '../../config/database';
+import { prisma } from '../../db/client';
 import { buildPaginationMeta, paginationArgs, type PaginationQuery } from '../../utils/apiResponse';
 import { auditContext, recordAudit } from '../../utils/audit';
 import { ApiError } from '../../utils/errors';

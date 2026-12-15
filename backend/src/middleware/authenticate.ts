@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import type { UserRole } from '@prisma/client';
-import { prisma } from '../config/database';
+import { prisma } from '../db/client';
 import { env } from '../config/env';
 import { asyncHandler } from '../utils/asyncHandler';
 import { ApiError } from '../utils/errors';

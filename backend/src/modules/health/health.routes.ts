@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { prisma } from '../../config/database';
+import { prisma } from '../../db/client';
 import { logger } from '../../config/logger';
 import { getRequestId, sendError, sendSuccess } from '../../utils/apiResponse';
 import { asyncHandler } from '../../utils/asyncHandler';

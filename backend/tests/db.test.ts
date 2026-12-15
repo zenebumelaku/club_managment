@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { disconnectDatabase, prisma } from '../src/config/database';
+import { disconnectDatabase, prisma } from '../src/db/client';
 
 // Requires a reachable PostgreSQL (DATABASE_URL_TEST if set, otherwise DATABASE_URL).
 // Read-only: runs SELECT 1 and nothing else.

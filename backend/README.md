@@ -238,7 +238,7 @@ export type CreateClubInput = z.infer<typeof createClubSchema>;
 `clubs.service.ts` (all business logic; transaction + audit for writes):
 
 ```ts
-import { prisma } from '../../config/database';
+import { prisma } from '../../db/client';
 import { buildPaginationMeta, paginationArgs, type PaginationQuery } from '../../utils/apiResponse';
 import { auditContext, recordAudit } from '../../utils/audit';
 import type { CreateClubInput } from './clubs.schema';

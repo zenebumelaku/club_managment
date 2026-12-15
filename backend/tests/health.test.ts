@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
 import { app } from '../src/app';
-import { disconnectDatabase } from '../src/config/database';
+import { disconnectDatabase } from '../src/db/client';
 
 describe('GET /api/v1/health', () => {
   afterAll(async () => {

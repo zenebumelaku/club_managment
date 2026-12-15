@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { app } from '../src/app';
-import { disconnectDatabase, prisma } from '../src/config/database';
+import { disconnectDatabase, prisma } from '../src/db/client';
 import { signAccessToken } from '../src/middleware/authenticate';
 
 // Creates ONE temporary admin user (random email/identifier) and deletes it afterwards.

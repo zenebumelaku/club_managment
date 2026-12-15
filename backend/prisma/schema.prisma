@@ -1,0 +1,215 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums (values match src/types/unisphere.ts exactly)
+// ---------------------------------------------------------------------------
+
+enum UserRole {
+  student
+  officer
+  admin
+}
+
+enum UserStatus {
+  Active
+  Inactive
+}
+
+enum SyncJobStatus {
+  Running
+  Completed
+  Failed
+}
+
+enum RegistrarStudentStatus {
+  Enrolled
+  Graduated
+  Withdrawn
+}
+
+enum SyncWarningType {
+  MISSING_STUDENT
+  DEPARTMENT_MISMATCH
+  GRADUATED_ACTIVE
+  WITHDRAWN_ACTIVE
+}
+
+// Matches SyncWarning.actionLabel: 'Deactivate' | 'Update Record'
+enum SyncActionLabel {
+  Deactivate
+  UpdateRecord @map("Update Record")
+}
+
+enum WarningResolution {
+  Applied
+  Dismissed
+}
+
+// ---------------------------------------------------------------------------
+// Models
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String     @unique
+  passwordHash String
+  name         String
+  identifier   String     @unique // student / staff ID, e.g. UGR/4821/15
+  department   String
+  role         UserRole
+  status       UserStatus @default(Active)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+
+  academicYearsCreated AcademicYear[]        @relation("AcademicYearCreatedBy")
+  academicYearsUpdated AcademicYear[]        @relation("AcademicYearUpdatedBy")
+  settingsUpdated      AcademicYearSetting[] @relation("SettingUpdatedBy")
+  syncJobsTriggered    RegistrarSyncJob[]    @relation("SyncJobTriggeredBy")
+  warningsResolved     RegistrarSyncWarning[] @relation("WarningResolvedBy")
+
+  @@index([role])
+  @@index([status])
+}
+
+model AcademicYear {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique // e.g. "2026/27"
+  startDate   DateTime @db.Date
+  endDate     DateTime @db.Date
+  isActive    Boolean  @default(false)
+  createdById String?  @db.Uuid
+  updatedById String?  @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  createdBy User?                 @relation("AcademicYearCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy User?                 @relation("AcademicYearUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  settings  AcademicYearSetting[]
+
+  @@index([isActive])
+  // NOTE: the partial unique index "AcademicYear_single_active_idx"
+  // (UNIQUE ("isActive") WHERE "isActive" = true) lives in the init migration SQL.
+}
+
+model AcademicYearSetting {
+  id             String   @id @default(uuid()) @db.Uuid
+  academicYearId String   @db.Uuid
+  key            String
+  value          Json
+  updatedById    String?  @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  updatedBy    User?        @relation("SettingUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([academicYearId, key])
+}
+
+model RegistrarSyncJob {
+  id            String        @id @default(uuid()) @db.Uuid
+  source        String // e.g. "csv"
+  dryRun        Boolean
+  status        SyncJobStatus @default(Running)
+  triggeredById String?       @db.Uuid
+  startedAt     DateTime      @default(now()) @db.Timestamptz(3)
+  completedAt   DateTime?     @db.Timestamptz(3)
+  totalRecords  Int           @default(0)
+  warningCount  Int           @default(0)
+  errorMessage  String?
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
+
+  triggeredBy User?                  @relation("SyncJobTriggeredBy", fields: [triggeredById], references: [id], onDelete: SetNull)
+  records     RegistrarSyncRecord[]
+  warnings    RegistrarSyncWarning[]
+
+  @@index([createdAt])
+  @@index([status])
+}
+
+model RegistrarSyncRecord {
+  id              String                 @id @default(uuid()) @db.Uuid
+  jobId           String                 @db.Uuid
+  studentId       String // registrar student ID, matches User.identifier
+  fullName        String
+  department      String
+  email           String?
+  registrarStatus RegistrarStudentStatus
+  matchedUserId   String?                @db.Uuid // informational, intentionally no FK
+  createdAt       DateTime               @default(now()) @db.Timestamptz(3)
+
+  job      RegistrarSyncJob       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  warnings RegistrarSyncWarning[]
+
+  @@index([jobId])
+  @@index([studentId])
+}
+
+model RegistrarSyncWarning {
+  id             String             @id @default(uuid()) @db.Uuid
+  jobId          String             @db.Uuid
+  recordId       String?            @db.Uuid
+  studentId      String
+  studentName    String
+  type           SyncWarningType
+  issue          String
+  actionLabel    SyncActionLabel
+  resolved       Boolean            @default(false)
+  resolution     WarningResolution?
+  resolutionNote String?
+  resolvedAt     DateTime?          @db.Timestamptz(3)
+  resolvedById   String?            @db.Uuid
+  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @db.Timestamptz(3)
+
+  job        RegistrarSyncJob     @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  record     RegistrarSyncRecord? @relation(fields: [recordId], references: [id], onDelete: SetNull)
+  resolvedBy User?                @relation("WarningResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([jobId])
+  @@index([resolved])
+  @@index([studentId])
+}
+
+// Append-only. actorId is intentionally NOT a foreign key so log rows survive user changes.
+model ActivityLog {
+  id         String    @id @default(uuid()) @db.Uuid
+  actorId    String?   @db.Uuid
+  actorRole  UserRole?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json      @default("{}")
+  requestId  String?
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([actorId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+// Append-only. See ActivityLog note.
+model AuditLog {
+  id         String    @id @default(uuid()) @db.Uuid
+  actorId    String?   @db.Uuid
+  actorRole  UserRole?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json      @default("{}")
+  requestId  String?
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([actorId])
+  @@index([entityType, entityId])
+  @@index([action])
+  @@index([createdAt])
+}

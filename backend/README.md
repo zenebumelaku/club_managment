@@ -375,3 +375,37 @@ Invoke-RestMethod http://localhost:4000/api/v1/academic-years/active -Headers $h
 Invoke-RestMethod -Method Post http://localhost:4000/api/v1/registrar/sync -Headers $h -ContentType 'application/json' -Body '{"dryRun":true}'
 Invoke-RestMethod http://localhost:4000/api/v1/audit-logs -Headers $h
 ```
+
+---
+
+## 16. Design decisions
+
+- **Layout.** `src/config` holds env and logger setup. `src/db/client.ts` is the single Prisma client. `src/middleware`, `src/modules` and `src/routes` follow the agreed structure. `src/utils` and `src/types` hold shared helpers (response envelope, `ApiError`, audit) that every module reuses. `prisma/` sits at `backend/prisma` because that is where the Prisma CLI expects the schema, migrations and seed.
+- **Thin routes, logic in services.** Routes only handle auth, validation and the response. Business rules live in `*.service.ts`. There is no repository layer, to keep things small.
+- **One response format** (`sendSuccess` / `sendError`) and one error path (`ApiError` -> `errorHandler`). Modules never build responses by hand.
+- **Validation with zod** via `validateRequest`; invalid input always returns 400 `VALIDATION_ERROR`.
+- **Database rules live in the database.** UUID keys, foreign keys, unique email/identifier, Postgres enums matching the frontend values, `timestamptz` in UTC, and a **partial unique index** so only one academic year can be active (backed up by a transaction in the service).
+- **Hand-written first migration.** Prisma cannot express partial indexes, so `20260101000000_init` includes that index in raw SQL. Keep it when generating later migrations.
+- **Passwords** are stored only as bcrypt hashes (cost >= 10). `passwordHash` is never returned by any endpoint and is redacted in logs and audit metadata.
+- **Audit logging is append-only.** `recordAudit(entry, tx)` can join a transaction so the audit row commits or rolls back with the change. There are no update or delete endpoints for logs.
+- **Registrar sync never acts on its own.** Syncs only create warnings. A user is deactivated or updated only when an admin resolves a warning as `Applied`, and users are never deleted.
+- **Registrar tools are admin-only**, because the frontend has no `registrar` role.
+- **Auth.** `authenticate` re-reads the user from the database on every request, so deactivating a user takes effect immediately instead of when their token expires.
+
+## 17. Current status and next steps
+
+Done: foundation tables, auth middleware, health, audit logs, academic years, registrar sync (CSV), tests, docs.
+
+Not done / for the team:
+1. **Login endpoint** (`POST /api/v1/auth/login`: check email, `bcrypt.compare`, return `signAccessToken(user)`). Until it exists use `npm run dev:token -- admin`.
+2. **Feature modules** (clubs, memberships, events, attendance, announcements, etc.). Copy the `academic-years` pattern (section 11) and register in `src/routes/index.ts`.
+3. **Real registrar integration**, replacing the CSV provider (section 13).
+4. **Frontend wiring**: call `http://localhost:4000/api/v1` from the React app (CORS already allows `http://localhost:3000`).
+
+## 18. Team workflow
+
+- Branch per feature (`feat/<module>`), open a pull request, get a review before merging.
+- Only add new migrations; never edit a migration that is already merged.
+- If two people create migrations at the same time, the second to merge pulls `main`, runs `npx prisma migrate dev` and resolves any schema conflict before merging.
+- Run `npm run typecheck` and `npm test` before opening a PR.
+- Never commit `.env`.

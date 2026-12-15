@@ -1,7 +1,11 @@
 import { prisma } from '../../db/client';
 import { ApiError } from '../../utils/errors';
+import {
+  buildPaginationMeta,
+  paginationArgs,
+} from '../../utils/apiResponse';
 import { recordAudit, type AuditEntry } from '../../utils/audit';
-import type { UpdateProfileInput } from './users.validation';
+import type { UpdateProfileInput, ListUsersQuery, } from './users.validation';
 
 
 type AuditContext = Pick<AuditEntry, 'actorId' | 'actorRole' | 'requestId'>;
@@ -68,4 +72,34 @@ export async function updateProfile(
 
     return updated;
   });
+}
+
+export async function listUsers(query: ListUsersQuery) {
+  const where = {
+    ...(query.role ? { role: query.role } : {}),
+    ...(query.search
+      ? {
+          OR: [
+            { name: { contains: query.search, mode: 'insensitive' as const } },
+            { email: { contains: query.search, mode: 'insensitive' as const } },
+            { identifier: { contains: query.search, mode: 'insensitive' as const } },
+          ],
+        }
+      : {}),
+  };
+
+  const [items, total] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      select: userSelect,
+      orderBy: { name: 'asc' },
+      ...paginationArgs(query),
+    }),
+    prisma.user.count({ where }),
+  ]);
+
+  return {
+    items,
+    meta: buildPaginationMeta(query.page, query.pageSize, total),
+  };
 }

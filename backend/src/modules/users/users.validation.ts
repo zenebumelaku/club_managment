@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { paginationQuerySchema } from '../../utils/apiResponse';
+import { UserRole } from '@prisma/client';
 
 export const userIdParamSchema = z.object({
   id: z.string().uuid('id must be a UUID'),
@@ -11,4 +13,10 @@ export const updateProfileSchema = z.object({
   message: 'Provide at least one field to update',
 });
 
+export const listUsersQuerySchema = paginationQuerySchema.extend({
+  role: z.nativeEnum(UserRole).optional(),
+  search: z.string().trim().max(100).optional(),
+});
+
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;

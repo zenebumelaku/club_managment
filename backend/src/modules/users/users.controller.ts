@@ -1,9 +1,9 @@
 
 import type { Request, Response, NextFunction } from 'express';
-import { sendSuccess } from '../../utils/apiResponse';
+import { sendSuccess, PaginationQuery } from '../../utils/apiResponse';
 import { ApiError } from '../../utils/errors';
-import { getUserById, updateProfile } from './users.service';
-import type { UpdateProfileInput } from './users.validation';
+import { getUserById, updateProfile , listUsers} from './users.service';
+import type { UpdateProfileInput, ListUsersQuery } from './users.validation';
 import { auditContext } from '../../utils/audit';
 
 export function requireSelfOrAdmin(
@@ -38,4 +38,9 @@ export async function updateProfileController(req: Request, res: Response) {
   return sendSuccess(res, user, {
     message: 'Profile updated',
   });
+}
+
+export async function listUsersController(req: Request, res: Response) {
+  const result = await listUsers(req.query as unknown as ListUsersQuery & PaginationQuery);
+  return sendSuccess(res, result.items, { message: 'Users retrieved', meta: result.meta });
 }

@@ -2,8 +2,8 @@
 import type { Request, Response, NextFunction } from 'express';
 import { sendSuccess, PaginationQuery } from '../../utils/apiResponse';
 import { ApiError } from '../../utils/errors';
-import { getUserById, updateProfile , listUsers} from './users.service';
-import type { UpdateProfileInput, ListUsersQuery } from './users.validation';
+import { getUserById, updateProfile , listUsers, updateUserRole} from './users.service';
+import type { UpdateProfileInput, ListUsersQuery, UpdateRoleInput } from './users.validation';
 import { auditContext } from '../../utils/audit';
 
 export function requireSelfOrAdmin(
@@ -38,6 +38,14 @@ export async function updateProfileController(req: Request, res: Response) {
   return sendSuccess(res, user, {
     message: 'Profile updated',
   });
+}
+
+export async function updateRoleController(req: Request, res: Response) {
+  return sendSuccess(
+    res,
+    await updateUserRole(req.params.id, req.body as UpdateRoleInput, auditContext(req)),
+    { message: 'User role updated' },
+  );
 }
 
 export async function listUsersController(req: Request, res: Response) {

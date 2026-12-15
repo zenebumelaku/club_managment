@@ -18,5 +18,10 @@ export const listUsersQuerySchema = paginationQuerySchema.extend({
   search: z.string().trim().max(100).optional(),
 });
 
+export const updateRoleSchema = z.object({
+  role: z.nativeEnum(UserRole),
+}).strict();
+
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;
+export type UpdateRoleInput = z.infer<typeof updateRoleSchema>;

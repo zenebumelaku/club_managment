@@ -5,7 +5,7 @@ import {
   paginationArgs,
 } from '../../utils/apiResponse';
 import { recordAudit, type AuditEntry } from '../../utils/audit';
-import type { UpdateProfileInput, ListUsersQuery, } from './users.validation';
+import type { UpdateProfileInput, ListUsersQuery, UpdateRoleInput } from './users.validation';
 
 
 type AuditContext = Pick<AuditEntry, 'actorId' | 'actorRole' | 'requestId'>;
@@ -67,6 +67,47 @@ export async function updateProfile(
           department: before.department,
         },
         after: input,
+      },
+    }, tx);
+
+    return updated;
+  });
+}
+
+export async function updateUserRole(
+  id: string,
+  input: UpdateRoleInput,
+  ctx: AuditContext,
+) {
+  // Prevent an admin from changing their own role.
+  if (ctx.actorId === id) {
+    throw ApiError.forbidden('You cannot change your own role');
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const before = await tx.user.findUnique({
+      where: { id },
+      select: { role: true },
+    });
+
+    if (!before) {
+      throw ApiError.notFound('User not found');
+    }
+
+    const updated = await tx.user.update({
+      where: { id },
+      data: { role: input.role },
+      select: userSelect,
+    });
+
+    await recordAudit({
+      ...ctx,
+      action: 'user.role.update',
+      entityType: 'User',
+      entityId: id,
+      metadata: {
+        before: before.role,
+        after: input.role,
       },
     }, tx);
 

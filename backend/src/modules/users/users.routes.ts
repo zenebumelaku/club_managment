@@ -8,9 +8,10 @@ import {
   getUserController,
   requireSelfOrAdmin,
   updateProfileController,
-  listUsersController
+  listUsersController,
+  updateRoleController,
 } from './users.controller';
-import { userIdParamSchema, updateProfileSchema, listUsersQuerySchema } from './users.validation';
+import { userIdParamSchema, updateProfileSchema, listUsersQuerySchema, updateRoleSchema } from './users.validation';
 
 const router = Router();
 
@@ -39,6 +40,14 @@ router.get(
   requireAdmin,
   validateRequest({ query: listUsersQuerySchema }),
   asyncHandler(listUsersController),
+);
+
+// Privileged operations are admin-only.
+router.patch(
+  '/:id/role',
+  requireAdmin,
+  validateRequest({ params: userIdParamSchema, body: updateRoleSchema }),
+  asyncHandler(updateRoleController),
 );
 
 export default router;

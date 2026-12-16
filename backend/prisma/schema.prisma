@@ -52,6 +52,36 @@ enum WarningResolution {
   Dismissed
 }
 
+enum ClubStatus {
+  Active
+  Suspended
+}
+
+enum EventStatus {
+  Proposed
+  Rejected
+  Approved
+  Published
+  Cancelled
+}
+
+enum EventApprovalStatus {
+  Pending
+  Approved
+  Rejected
+}
+
+enum RsvpStatus {
+  Confirmed
+  Waitlisted
+}
+
+enum FacilityRequestStatus {
+  Pending
+  Approved
+  Rejected
+}
+
 // ---------------------------------------------------------------------------
 // Models
 // ---------------------------------------------------------------------------
@@ -69,14 +99,106 @@ model User {
   createdAt    DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
 
-  academicYearsCreated AcademicYear[]        @relation("AcademicYearCreatedBy")
-  academicYearsUpdated AcademicYear[]        @relation("AcademicYearUpdatedBy")
-  settingsUpdated      AcademicYearSetting[] @relation("SettingUpdatedBy")
-  syncJobsTriggered    RegistrarSyncJob[]    @relation("SyncJobTriggeredBy")
+  academicYearsCreated AcademicYear[]         @relation("AcademicYearCreatedBy")
+  academicYearsUpdated AcademicYear[]         @relation("AcademicYearUpdatedBy")
+  settingsUpdated      AcademicYearSetting[]  @relation("SettingUpdatedBy")
+  syncJobsTriggered    RegistrarSyncJob[]     @relation("SyncJobTriggeredBy")
   warningsResolved     RegistrarSyncWarning[] @relation("WarningResolvedBy")
+  clubMemberships      ClubMembership[]
+  eventsCreated        Event[]                @relation("EventCreator")
+  eventApprovals       Event[]                @relation("EventApprover")
+  rsvps                EventRsvp[]
+  facilityRequests     FacilityRequest[]      @relation("FacilityRequester")
+  facilityDecisions    FacilityRequest[]      @relation("FacilityDecider")
 
   @@index([role])
   @@index([status])
+}
+
+model Club {
+  id               String            @id @default(uuid()) @db.Uuid
+  name             String            @unique
+  status           ClubStatus        @default(Active)
+  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @db.Timestamptz(3)
+  memberships      ClubMembership[]
+  events           Event[]
+  facilityRequests FacilityRequest[]
+}
+
+model ClubMembership {
+  id     String @id @default(uuid()) @db.Uuid
+  clubId String @db.Uuid
+  userId String @db.Uuid
+  role   String @default("member")
+  club   Club   @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([clubId, userId])
+  @@index([userId, role])
+}
+
+model Event {
+  id               String              @id @default(uuid()) @db.Uuid
+  clubId           String              @db.Uuid
+  createdById      String              @db.Uuid
+  approvedById     String?             @db.Uuid
+  title            String
+  description      String
+  location         String
+  startsAt         DateTime            @db.Timestamptz(3)
+  endsAt           DateTime            @db.Timestamptz(3)
+  capacity         Int
+  status           EventStatus         @default(Proposed)
+  approvalStatus   EventApprovalStatus @default(Pending)
+  approvalNote     String?
+  publishedAt      DateTime?           @db.Timestamptz(3)
+  createdAt        DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime            @updatedAt @db.Timestamptz(3)
+  club             Club                @relation(fields: [clubId], references: [id], onDelete: Restrict)
+  createdBy        User                @relation("EventCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy       User?               @relation("EventApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  rsvps            EventRsvp[]
+  facilityRequests FacilityRequest[]
+
+  @@index([status, startsAt])
+  @@index([clubId])
+}
+
+model EventRsvp {
+  id        String     @id @default(uuid()) @db.Uuid
+  eventId   String     @db.Uuid
+  userId    String     @db.Uuid
+  status    RsvpStatus
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  event     Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([eventId, status, createdAt])
+}
+
+model FacilityRequest {
+  id            String                @id @default(uuid()) @db.Uuid
+  eventId       String?               @db.Uuid
+  clubId        String?               @db.Uuid
+  requestedById String                @db.Uuid
+  decidedById   String?               @db.Uuid
+  item          String
+  details       String?
+  quantity      Int                   @default(1)
+  status        FacilityRequestStatus @default(Pending)
+  decisionNote  String?
+  createdAt     DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime              @updatedAt @db.Timestamptz(3)
+  event         Event?                @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  club          Club?                 @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  requestedBy   User                  @relation("FacilityRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy     User?                 @relation("FacilityDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([clubId])
+  @@index([eventId])
 }
 
 model AcademicYear {
@@ -93,10 +215,10 @@ model AcademicYear {
   createdBy User?                 @relation("AcademicYearCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy User?                 @relation("AcademicYearUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   settings  AcademicYearSetting[]
-
-  @@index([isActive])
   // NOTE: the partial unique index "AcademicYear_single_active_idx"
   // (UNIQUE ("isActive") WHERE "isActive" = true) lives in the init migration SQL.
+
+  @@index([isActive])
 }
 
 model AcademicYearSetting {

@@ -142,6 +142,20 @@ Base path `/api/v1`. All routes except health require `Authorization: Bearer <jw
 | POST | `/registrar/sync` | admin | `{ dryRun: boolean, source?: "csv" }` |
 | GET | `/registrar/warnings` | admin | Paginated; filters `resolved`, `jobId`, `studentId` |
 | PATCH | `/registrar/warnings/:id/resolve` | admin | `{ resolution: "Applied" \| "Dismissed", note? }` |
+| GET | `/events?page=&pageSize=&upcoming=` | any authenticated role | Published upcoming events by default; `upcoming=false` includes past published events |
+| POST | `/events` | officer of active club | `{ clubId, title, description, location, startsAt, endsAt, capacity }`; creates proposal |
+| GET | `/events/:id` | authenticated; unpublished restricted to creator/admin | Event details |
+| PATCH | `/events/:id` | creating officer or admin | Partial event details |
+| PATCH | `/events/:id/approval` | admin | `{ decision: "approve"|"reject", note? }` |
+| PATCH | `/events/:id/publish` | admin | Publish approved event |
+| PATCH | `/events/:id/cancel` | creating officer or admin | Cancel event |
+| POST | `/events/:id/rsvp` | student | Create confirmed RSVP or waitlist entry |
+| DELETE | `/events/:id/rsvp` | student | Remove own RSVP; promote next waitlisted student |
+| GET | `/facilities/requests?page=&pageSize=` | admin | List facility requests |
+| POST | `/facilities/requests` | officer of active club | `{ eventId }` or `{ clubId }` with `item`, optional `details`, `quantity` |
+| PATCH | `/facilities/requests/:id/decision` | admin | `{ decision: "approve"|"reject", note? }` |
+
+All event times are ISO datetimes. Event approval and facility decisions are persisted separately. Facility requests identify exactly one event or club. This module adds the minimum club/membership models needed for ownership and suspension checks because no club module exists in the backend yet; membership role `officer` grants club ownership permissions.
 
 Success envelope:
 

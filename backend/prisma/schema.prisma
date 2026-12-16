@@ -78,6 +78,12 @@ enum ReportStatus {
   Reviewed
 }
 
+enum ClubMemberStatus {
+  Active
+  Officer
+  Inactive
+}
+
 // -----------------------------------------------------------------------------
 // Shared / university-wide models
 // -----------------------------------------------------------------------------
@@ -119,6 +125,12 @@ model User {
 
   reportsSubmitted ClubReport[] @relation("ReportSubmittedBy")
   reportsReviewed  ClubReport[] @relation("ReportReviewedBy")
+
+  // Membership & join-request relations
+  clubMemberships        ClubMember[]  @relation("ClubMemberUser")
+  clubMembersDeactivated ClubMember[]  @relation("ClubMemberDeactivatedBy")
+  joinRequestsSubmitted  JoinRequest[] @relation("JoinRequestUser")
+  joinRequestsDecided    JoinRequest[] @relation("JoinRequestDecidedBy")
 
   @@index([role])
   @@index([status])
@@ -300,6 +312,8 @@ model Club {
   renewals        ClubRenewal[]
   renewalRequests RenewalRequest[]
   reports         ClubReport[]
+  members         ClubMember[]
+  joinRequests    JoinRequest[]
 
   @@index([status])
   @@index([category])
@@ -444,4 +458,52 @@ model ClubReport {
 
   @@index([clubId, createdAt])
   @@index([status, createdAt])
+}
+
+// -----------------------------------------------------------------------------
+// Membership & Join-Request module
+// -----------------------------------------------------------------------------
+
+model ClubMember {
+  id              String           @id @default(uuid()) @db.Uuid
+  clubId          String           @db.Uuid
+  userId          String           @db.Uuid
+  year            String           @default("Year 1")
+  status          ClubMemberStatus @default(Active)
+  joinedAt        DateTime         @default(now()) @db.Timestamptz(3)
+  deactivatedAt   DateTime?        @db.Timestamptz(3)
+  deactivatedById String?          @db.Uuid
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @db.Timestamptz(3)
+
+  club          Club  @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user          User  @relation("ClubMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+  deactivatedBy User? @relation("ClubMemberDeactivatedBy", fields: [deactivatedById], references: [id], onDelete: SetNull)
+
+  @@unique([clubId, userId])
+  @@index([clubId, status])
+  @@index([userId])
+}
+
+model JoinRequest {
+  id           String        @id @default(uuid()) @db.Uuid
+  clubId       String        @db.Uuid
+  userId       String        @db.Uuid
+  year         String        @default("Year 1")
+  note         String?
+  status       RequestStatus @default(Pending)
+  decisionNote String?
+  decidedById  String?       @db.Uuid
+  decidedAt    DateTime?     @db.Timestamptz(3)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+
+  club      Club  @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user      User  @relation("JoinRequestUser", fields: [userId], references: [id], onDelete: Cascade)
+  decidedBy User? @relation("JoinRequestDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  // NOTE: partial unique index "JoinRequest_one_pending_per_user_club_idx"
+  // (UNIQUE ("clubId", "userId") WHERE "status" = 'Pending') lives in the migration SQL.
+  @@index([clubId, status, createdAt])
+  @@index([userId, status])
 }

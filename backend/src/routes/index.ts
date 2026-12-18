@@ -19,7 +19,6 @@ import {
   membersRouter,
   myMembershipsRouter,
 } from '../modules/memberships/memberships.routes';
-import attendanceRouter, { myAttendanceRouter } from '../modules/attendance/attendance.routes';
 const router = Router();
 
 // Register every module here. Mounted by app.ts under API_PREFIX (default /api/v1).
@@ -39,8 +38,5 @@ router.use('/me/memberships', myMembershipsRouter);
 router.use('/charters', chartersRouter);
 router.use('/renewals', renewalsRouter);
 router.use('/reports', reportsRouter);
-router.use('/attendance', attendanceRouter);
-router.use('/events', attendanceRouter);
-router.use('/me', myAttendanceRouter);
 
 export default router;

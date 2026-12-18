@@ -117,59 +117,6 @@ async function main(): Promise<void> {
     });
   });
 
-  const student = await prisma.user.findUniqueOrThrow({ where: { email: 'abebe.bikila@aau.edu.et' } });
-  const officer = await prisma.user.findUniqueOrThrow({ where: { email: 'dawit.mekonnen@aau.edu.et' } });
-
-  const club = await prisma.club.upsert({
-    where: { name: 'UniSphere Technology Club' },
-    update: {},
-    create: {
-      name: 'UniSphere Technology Club',
-      category: 'Technology',
-      campus: 'Main Campus',
-      charteredYear: 2026,
-      description: 'A demo technology club seeded for local development.',
-      status: 'Active',
-      memberCount: 1,
-      createdById: admin.id,
-    },
-  });
-
-  await prisma.clubOfficer.upsert({
-    where: { clubId_userId: { clubId: club.id, userId: officer.id } },
-    update: { endedAt: null },
-    create: { clubId: club.id, userId: officer.id, role: 'President', isPrimary: true },
-  });
-
-  const event = await prisma.campusEvent.upsert({
-    where: { checkInCode: 'AAU-TECH-DEMO' },
-    update: {},
-    create: {
-      clubId: club.id,
-      title: 'AI and Robotics Demo',
-      description: 'Seeded attendance-ready event.',
-      venue: 'Science Building',
-      startsAt: new Date('2026-12-18T12:00:00.000Z'),
-      endsAt: new Date('2027-12-18T18:00:00.000Z'),
-      checkInCode: 'AAU-TECH-DEMO',
-      status: 'Published',
-      capacity: 100,
-    },
-  });
-
-  await prisma.attendance.upsert({
-    where: { eventId_studentId: { eventId: event.id, studentId: student.id } },
-    update: {},
-    create: {
-      eventId: event.id,
-      studentId: student.id,
-      studentName: student.name,
-      method: 'ManualEntry',
-      status: 'CheckedIn',
-      recordedById: officer.id,
-    },
-  });
-
   console.log('Seed complete.');
 }
 

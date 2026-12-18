@@ -84,22 +84,6 @@ enum ClubMemberStatus {
   Inactive
 }
 
-enum EventStatus {
-  Published
-  PendingApproval @map("Pending Approval")
-  Rejected
-  Cancelled
-}
-
-enum AttendanceMethod {
-  QRScan        @map("QR Scan")
-  ManualEntry   @map("Manual Entry")
-}
-
-enum AttendanceStatus {
-  CheckedIn @map("Checked In")
-}
-
 // -----------------------------------------------------------------------------
 // Shared / university-wide models
 // -----------------------------------------------------------------------------
@@ -145,8 +129,6 @@ model User {
   // Membership & join-request relations
   clubMemberships        ClubMember[]  @relation("ClubMemberUser")
   clubMembersDeactivated ClubMember[]  @relation("ClubMemberDeactivatedBy")
-  attendanceRecords      Attendance[]   @relation("AttendanceStudent")
-  attendanceRecorded     Attendance[]   @relation("AttendanceRecordedBy")
   joinRequestsSubmitted  JoinRequest[] @relation("JoinRequestUser")
   joinRequestsDecided    JoinRequest[] @relation("JoinRequestDecidedBy")
 
@@ -332,7 +314,6 @@ model Club {
   reports         ClubReport[]
   members         ClubMember[]
   joinRequests    JoinRequest[]
-  events          CampusEvent[]
 
   @@index([status])
   @@index([category])
@@ -360,47 +341,6 @@ model ClubOfficer {
   @@unique([clubId, userId])
   @@index([userId])
   @@index([clubId, isPrimary])
-}
-
-model CampusEvent {
-  id          String      @id @default(uuid()) @db.Uuid
-  clubId      String      @db.Uuid
-  title       String
-  description String      @default("")
-  venue       String
-  startsAt    DateTime    @db.Timestamptz(3)
-  endsAt      DateTime?   @db.Timestamptz(3)
-  checkInCode String      @unique
-  status      EventStatus @default(PendingApproval)
-  capacity    Int?
-  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
-
-  club       Club         @relation(fields: [clubId], references: [id], onDelete: Cascade)
-  attendance Attendance[]
-
-  @@index([clubId, status])
-  @@index([startsAt])
-}
-
-model Attendance {
-  id           String           @id @default(uuid()) @db.Uuid
-  eventId      String           @db.Uuid
-  studentId    String           @db.Uuid
-  studentName  String
-  checkInTime  DateTime         @default(now()) @db.Timestamptz(3)
-  method       AttendanceMethod
-  status       AttendanceStatus @default(CheckedIn)
-  recordedById String?          @db.Uuid
-  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
-
-  event       CampusEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  student     User        @relation("AttendanceStudent", fields: [studentId], references: [id], onDelete: Cascade)
-  recordedBy  User?       @relation("AttendanceRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
-
-  @@unique([eventId, studentId])
-  @@index([studentId, checkInTime])
-  @@index([eventId, checkInTime])
 }
 
 model ClubCharter {

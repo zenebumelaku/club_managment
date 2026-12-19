@@ -142,6 +142,12 @@ Base path `/api/v1`. All routes except health require `Authorization: Bearer <jw
 | POST | `/registrar/sync` | admin | `{ dryRun: boolean, source?: "csv" }` |
 | GET | `/registrar/warnings` | admin | Paginated; filters `resolved`, `jobId`, `studentId` |
 | PATCH | `/registrar/warnings/:id/resolve` | admin | `{ resolution: "Applied" \| "Dismissed", note? }` |
+| POST | `/announcements` | officer/admin | Publish a club or university-wide announcement |
+| GET | `/announcements` | any user | List announcements visible to the logged-in user |
+| GET | `/announcements/:id` | any user | Get one visible announcement |
+| GET | `/notifications` | any user | List the logged-in user's notifications |
+| PATCH | `/notifications/:id/read` | any user | Mark one of the user's notifications as read |
+| PATCH | `/notifications/read-all` | any user | Mark all of the user's notifications as read |
 
 Success envelope:
 
@@ -168,8 +174,13 @@ RegistrarSyncJob 1---* RegistrarSyncRecord   (CASCADE)
 RegistrarSyncJob 1---* RegistrarSyncWarning  (CASCADE)
 RegistrarSyncRecord 1---* RegistrarSyncWarning (recordId, SET NULL)
 User 1---* RegistrarSyncWarning   (resolvedById)
+Club 1---* Announcement          (clubId, CASCADE)
+User 1---* Announcement           (publishedById, RESTRICT)
+User 1---* Notification           (userId, CASCADE)
 ActivityLog / AuditLog: standalone, append-only. actorId is NOT a FK so history survives user changes.
 ```
+
+See [docs/communications-api.md](docs/communications-api.md) for announcement payloads, visibility rules, notification event helpers, and response details.
 
 Key constraints: `User.email` unique, `User.identifier` unique (student/staff ID, links registrar data to users),
 `AcademicYear.name` unique, partial unique index so only one `isActive = true` row can exist.
@@ -394,11 +405,11 @@ Invoke-RestMethod http://localhost:4000/api/v1/audit-logs -Headers $h
 
 ## 17. Current status and next steps
 
-Done: foundation tables, auth middleware, health, audit logs, academic years, registrar sync (CSV), tests, docs.
+Done: foundation tables, auth middleware, health, audit logs, academic years, registrar sync (CSV), clubs, memberships, communications, tests, docs.
 
 Not done / for the team:
 1. **Login endpoint** (`POST /api/v1/auth/login`: check email, `bcrypt.compare`, return `signAccessToken(user)`). Until it exists use `npm run dev:token -- admin`.
-2. **Feature modules** (clubs, memberships, events, attendance, announcements, etc.). Copy the `academic-years` pattern (section 11) and register in `src/routes/index.ts`.
+2. **Feature modules** (events, attendance, facilities, etc.). Copy the `academic-years` pattern (section 11) and register in `src/routes/index.ts`.
 3. **Real registrar integration**, replacing the CSV provider (section 13).
 4. **Frontend wiring**: call `http://localhost:4000/api/v1` from the React app (CORS already allows `http://localhost:3000`).
 

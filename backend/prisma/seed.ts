@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import bcrypt from 'bcrypt';
 import { PrismaClient, UserRole } from '@prisma/client';
+import { seedCommunications } from './seed-communications';
 
 const prisma = new PrismaClient();
 const ROUNDS = Math.max(10, Number(process.env.BCRYPT_ROUNDS ?? 10) || 10);
@@ -118,6 +119,7 @@ async function main(): Promise<void> {
   });
 
   console.log('Seed complete.');
+  await seedCommunications(prisma);
 }
 
 main()

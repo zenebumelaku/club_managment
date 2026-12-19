@@ -45,6 +45,8 @@ const REPORT_STATUS_TO_DB: Record<ReportStatusLabel, ReportStatus> = {
 const REPORT_STATUS_TO_LABEL: Record<ReportStatus, ReportStatusLabel> = {
   PendingAdminReview: 'Pending Admin Review',
   ReviewedByAdmin: 'Reviewed by Admin',
+  PendingReview: 'Pending Admin Review',
+  Reviewed: 'Reviewed by Admin',
 };
 
 export const categoryToDb = (l: CategoryLabel): ClubCategory => CATEGORY_TO_DB[l];

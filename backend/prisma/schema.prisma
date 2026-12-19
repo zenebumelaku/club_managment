@@ -71,6 +71,20 @@ enum RequestStatus {
   Rejected
 }
 
+enum EventStatus {
+  Proposed
+  Rejected
+  Approved
+  Published
+  Cancelled
+}
+
+enum EventApprovalStatus {
+  Pending
+  Approved
+  Rejected
+}
+
 enum ReportStatus {
   PendingAdminReview @map("Pending Admin Review")
   ReviewedByAdmin    @map("Reviewed by Admin")
@@ -82,6 +96,17 @@ enum ClubMemberStatus {
   Active
   Officer
   Inactive
+}
+
+enum RsvpStatus {
+  Confirmed
+  Waitlisted
+}
+
+enum FacilityRequestStatus {
+  Pending
+  Approved
+  Rejected
 }
 
 // -----------------------------------------------------------------------------
@@ -106,6 +131,11 @@ model User {
   settingsUpdated      AcademicYearSetting[]  @relation("SettingUpdatedBy")
   syncJobsTriggered    RegistrarSyncJob[]     @relation("SyncJobTriggeredBy")
   warningsResolved     RegistrarSyncWarning[] @relation("WarningResolvedBy")
+  eventsCreated        Event[]                @relation("EventCreator")
+  eventApprovals       Event[]                @relation("EventApprover")
+  rsvps                EventRsvp[]
+  facilityRequests     FacilityRequest[]      @relation("FacilityRequester")
+  facilityDecisions    FacilityRequest[]      @relation("FacilityDecider")
 
   // Club officer and club creator relations
   clubOfficerRoles ClubOfficer[] @relation("ClubOfficerUser")
@@ -138,6 +168,69 @@ model User {
 
   @@index([role])
   @@index([status])
+}
+
+model Event {
+  id               String              @id @default(uuid()) @db.Uuid
+  clubId           String              @db.Uuid
+  createdById      String              @db.Uuid
+  approvedById     String?             @db.Uuid
+  title            String
+  description      String
+  location         String
+  startsAt         DateTime            @db.Timestamptz(3)
+  endsAt           DateTime            @db.Timestamptz(3)
+  capacity         Int
+  status           EventStatus         @default(Proposed)
+  approvalStatus   EventApprovalStatus @default(Pending)
+  approvalNote     String?
+  publishedAt      DateTime?           @db.Timestamptz(3)
+  createdAt        DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime            @updatedAt @db.Timestamptz(3)
+  club             Club                @relation(fields: [clubId], references: [id], onDelete: Restrict)
+  createdBy        User                @relation("EventCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy       User?               @relation("EventApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  rsvps            EventRsvp[]
+  facilityRequests FacilityRequest[]
+
+  @@index([status, startsAt])
+  @@index([clubId])
+}
+
+model EventRsvp {
+  id        String     @id @default(uuid()) @db.Uuid
+  eventId   String     @db.Uuid
+  userId    String     @db.Uuid
+  status    RsvpStatus
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  event     Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([eventId, status, createdAt])
+}
+
+model FacilityRequest {
+  id            String                @id @default(uuid()) @db.Uuid
+  eventId       String?               @db.Uuid
+  clubId        String?               @db.Uuid
+  requestedById String                @db.Uuid
+  decidedById   String?               @db.Uuid
+  item          String
+  details       String?
+  quantity      Int                   @default(1)
+  status        FacilityRequestStatus @default(Pending)
+  decisionNote  String?
+  createdAt     DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime              @updatedAt @db.Timestamptz(3)
+  event         Event?                @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  club          Club?                 @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  requestedBy   User                  @relation("FacilityRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy     User?                 @relation("FacilityDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([clubId])
+  @@index([eventId])
 }
 
 model AcademicYear {
@@ -309,16 +402,18 @@ model Club {
   createdAt         DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime   @updatedAt @db.Timestamptz(3)
 
-  createdBy       User?            @relation("ClubCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  officers        ClubOfficer[]
-  charters        ClubCharter[]
-  charterRequest  CharterRequest?
-  renewals        ClubRenewal[]
-  renewalRequests RenewalRequest[]
-  reports         ClubReport[]
-  members         ClubMember[]
-  joinRequests    JoinRequest[]
-  announcements   Announcement[]
+  createdBy        User?             @relation("ClubCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  officers         ClubOfficer[]
+  charters         ClubCharter[]
+  charterRequest   CharterRequest?
+  renewals         ClubRenewal[]
+  renewalRequests  RenewalRequest[]
+  reports          ClubReport[]
+  members          ClubMember[]
+  joinRequests     JoinRequest[]
+  announcements    Announcement[]
+  events           Event[]
+  facilityRequests FacilityRequest[]
 
   @@index([status])
   @@index([category])
@@ -518,17 +613,17 @@ model JoinRequest {
 // -----------------------------------------------------------------------------
 
 model Announcement {
-  id              String   @id @default(uuid()) @db.Uuid
-  title           String
-  content         String
-  clubId          String?  @db.Uuid
+  id               String   @id @default(uuid()) @db.Uuid
+  title            String
+  content          String
+  clubId           String?  @db.Uuid
   isUniversityWide Boolean  @default(false)
-  publishedById   String   @db.Uuid
-  createdAt       DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+  publishedById    String   @db.Uuid
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
 
   club        Club? @relation(fields: [clubId], references: [id], onDelete: Cascade)
-  publishedBy User @relation("AnnouncementPublishedBy", fields: [publishedById], references: [id], onDelete: Restrict)
+  publishedBy User  @relation("AnnouncementPublishedBy", fields: [publishedById], references: [id], onDelete: Restrict)
 
   @@index([clubId, createdAt])
   @@index([isUniversityWide, createdAt])

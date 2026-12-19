@@ -21,6 +21,8 @@ import {
 } from '../modules/memberships/memberships.routes';
 import announcementsRouter from '../modules/announcements/announcements.routes';
 import notificationsRouter from '../modules/notifications/notifications.routes';
+import eventsRouter from '../modules/events/events.routes';
+import facilitiesRouter from '../modules/facilities/facilities.routes';
 const router = Router();
 
 // Register every module here. Mounted by app.ts under API_PREFIX (default /api/v1).
@@ -42,5 +44,7 @@ router.use('/renewals', renewalsRouter);
 router.use('/reports', reportsRouter);
 router.use('/announcements', announcementsRouter);
 router.use('/notifications', notificationsRouter);
+router.use('/events', eventsRouter);
+router.use('/facilities', facilitiesRouter);
 
 export default router;

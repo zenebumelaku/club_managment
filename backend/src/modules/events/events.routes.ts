@@ -1,0 +1,21 @@
+import { Router } from 'express';
+import { authenticate } from '../../middleware/authenticate';
+import { authorize, requireAdmin } from '../../middleware/authorize';
+import { validateRequest } from '../../middleware/validateRequest';
+import { asyncHandler } from '../../utils/asyncHandler';
+import { auditContext, recordAudit } from '../../utils/audit';
+import { sendSuccess, buildPaginationMeta } from '../../utils/apiResponse';
+import { createEventSchema, eventQuerySchema, idParamSchema, approvalSchema, updateEventSchema } from './events.validation';
+import * as service from './events.service';
+
+const router = Router(); router.use(authenticate);
+router.get('/', validateRequest({ query: eventQuerySchema }), asyncHandler(async (req,res) => { const q=req.query as any; const result=await service.listEvents(q.page,q.pageSize,q.upcoming); sendSuccess(res,result.items,{message:'Upcoming events retrieved',meta:buildPaginationMeta(q.page,q.pageSize,result.total)}); }));
+router.post('/', authorize('officer'), validateRequest({body:createEventSchema}), asyncHandler(async(req,res)=>sendSuccess(res,await service.createEvent(req.body,req.user!.id,auditContext(req)),{statusCode:201,message:'Event proposed'})));
+router.get('/:id', validateRequest({params:idParamSchema}), asyncHandler(async(req,res)=>sendSuccess(res,await service.getEvent(req.params.id,req.user!.id,req.user!.role),{message:'Event retrieved'})));
+router.patch('/:id', authorize('officer','admin'), validateRequest({params:idParamSchema,body:updateEventSchema}), asyncHandler(async(req,res)=>sendSuccess(res,await service.updateEvent(req.params.id,req.body,req.user!.id,req.user!.role,auditContext(req)),{message:'Event updated'})));
+router.patch('/:id/approval', requireAdmin, validateRequest({params:idParamSchema,body:approvalSchema}), asyncHandler(async(req,res)=>sendSuccess(res,await service.decideEvent(req.params.id,req.body.decision,req.body.note,req.user!.id,auditContext(req)),{message:'Event decision recorded'})));
+router.patch('/:id/publish', requireAdmin, validateRequest({params:idParamSchema}), asyncHandler(async(req,res)=>sendSuccess(res,await service.publishEvent(req.params.id,auditContext(req)),{message:'Event published'})));
+router.patch('/:id/cancel', authorize('officer','admin'), validateRequest({params:idParamSchema}), asyncHandler(async(req,res)=>sendSuccess(res,await service.cancelEvent(req.params.id,req.user!.id,req.user!.role,auditContext(req)),{message:'Event cancelled'})));
+router.post('/:id/rsvp', authorize('student'), validateRequest({params:idParamSchema}), asyncHandler(async(req,res)=>sendSuccess(res,await service.rsvp(req.params.id,req.user!.id),{statusCode:201,message:'RSVP recorded'})));
+router.delete('/:id/rsvp', authorize('student'), validateRequest({params:idParamSchema}), asyncHandler(async(req,res)=>sendSuccess(res,await service.removeRsvp(req.params.id,req.user!.id),{message:'RSVP cancelled'})));
+export default router;

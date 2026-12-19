@@ -118,6 +118,28 @@ async function main(): Promise<void> {
     });
   });
 
+  // Demo club and one published event; the existing ClubOfficer assignment drives event ownership checks.
+  const officer = await prisma.user.findUniqueOrThrow({ where: { email: 'dawit.mekonnen@aau.edu.et' } });
+  const club = await prisma.club.upsert({
+    where: { name: 'AAU Technology Club' },
+    update: {},
+    create: {
+      name: 'AAU Technology Club',
+      category: 'Technology',
+      campus: 'AAU Main Campus',
+      charteredYear: 2026,
+      description: 'A seeded example club for local development.',
+      createdById: officer.id,
+    },
+  });
+  await prisma.clubOfficer.upsert({
+    where: { clubId_userId: { clubId: club.id, userId: officer.id } },
+    update: { role: 'President', isPrimary: true, endedAt: null },
+    create: { clubId: club.id, userId: officer.id, role: 'President', isPrimary: true },
+  });
+  const event = await prisma.event.findFirst({ where: { clubId: club.id, title: 'Technology Club Meetup' } });
+  if (!event) await prisma.event.create({ data: { clubId: club.id, createdById: officer.id, approvedById: admin.id, title: 'Technology Club Meetup', description: 'A seeded example event for local development.', location: 'AAU Main Campus', startsAt: new Date('2027-01-15T10:00:00Z'), endsAt: new Date('2027-01-15T12:00:00Z'), capacity: 80, status: 'Published', approvalStatus: 'Approved', publishedAt: new Date() } });
+
   console.log('Seed complete.');
   await seedCommunications(prisma);
 }

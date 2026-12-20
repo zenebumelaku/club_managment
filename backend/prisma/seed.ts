@@ -119,6 +119,7 @@ async function main(): Promise<void> {
   });
 
   // Demo club and one published event; the existing ClubOfficer assignment drives event ownership checks.
+  const student = await prisma.user.findUniqueOrThrow({ where: { email: 'abebe.bikila@aau.edu.et' } });
   const officer = await prisma.user.findUniqueOrThrow({ where: { email: 'dawit.mekonnen@aau.edu.et' } });
   const club = await prisma.club.upsert({
     where: { name: 'AAU Technology Club' },
@@ -137,8 +138,41 @@ async function main(): Promise<void> {
     update: { role: 'President', isPrimary: true, endedAt: null },
     create: { clubId: club.id, userId: officer.id, role: 'President', isPrimary: true },
   });
-  const event = await prisma.event.findFirst({ where: { clubId: club.id, title: 'Technology Club Meetup' } });
-  if (!event) await prisma.event.create({ data: { clubId: club.id, createdById: officer.id, approvedById: admin.id, title: 'Technology Club Meetup', description: 'A seeded example event for local development.', location: 'AAU Main Campus', startsAt: new Date('2027-01-15T10:00:00Z'), endsAt: new Date('2027-01-15T12:00:00Z'), capacity: 80, status: 'Published', approvalStatus: 'Approved', publishedAt: new Date() } });
+  let event = await prisma.event.findFirst({ where: { clubId: club.id, title: 'Technology Club Meetup' } });
+  if (!event) {
+    event = await prisma.event.create({
+      data: {
+        clubId: club.id,
+        createdById: officer.id,
+        approvedById: admin.id,
+        title: 'Technology Club Meetup',
+        description: 'A seeded example event for local development.',
+        location: 'AAU Main Campus',
+        startsAt: new Date('2027-01-15T10:00:00Z'),
+        endsAt: new Date('2027-01-15T12:00:00Z'),
+        capacity: 80,
+        status: 'Published',
+        approvalStatus: 'Approved',
+        publishedAt: new Date(),
+        checkInCode: 'AAU-TECH-MEETUP',
+      },
+    });
+  } else if (!event.checkInCode) {
+    event = await prisma.event.update({ where: { id: event.id }, data: { checkInCode: 'AAU-TECH-MEETUP' } });
+  }
+
+  await prisma.attendance.upsert({
+    where: { eventId_studentId: { eventId: event.id, studentId: student.id } },
+    update: {},
+    create: {
+      eventId: event.id,
+      studentId: student.id,
+      studentName: student.name,
+      method: 'ManualEntry',
+      status: 'CheckedIn',
+      recordedById: officer.id,
+    },
+  });
 
   console.log('Seed complete.');
   await seedCommunications(prisma);

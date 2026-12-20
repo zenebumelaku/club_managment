@@ -137,6 +137,10 @@ Base path `/api/v1`. All routes except health require `Authorization: Bearer <jw
 | POST | `/academic-years` | admin | Create `{ name: "2027/28", startDate, endDate }` (dates `YYYY-MM-DD`) |
 | PATCH | `/academic-years/:id` | admin | Update name / dates |
 | PATCH | `/academic-years/:id/activate` | admin | Make this the single active year |
+| POST | `/attendance/check-in/code` | student | `{ "code": "AAU-TECH-DEMO" }` |
+| POST | `/attendance/check-in/manual` | event club officer or admin | `{ "eventId": "<uuid>", "studentId": "UGR/4821/15" }` or `{ "studentName": "Abebe Bikila" }` |
+| GET | `/events/:eventId/attendance` | event club officer or admin | Paginated event attendance |
+| GET | `/me/attendance` | any authenticated user | The user's own attendance history |
 | GET | `/registrar/sync/status` | admin | Last job, last completed run, open warning count |
 | GET | `/registrar/sync/history` | admin | Paginated sync jobs |
 | POST | `/registrar/sync` | admin | `{ dryRun: boolean, source?: "csv" }` |
@@ -176,6 +180,16 @@ Error envelope:
 ```
 
 Paginated lists put `{ page, pageSize, total, totalPages }` in `meta` (query: `?page=1&pageSize=20`, max 100).
+
+### Attendance API errors
+
+Attendance operations use stable error codes:
+
+- `INVALID_EVENT_CODE` (404): the code does not identify an event.
+- `DUPLICATE_ATTENDANCE` (409): the student is already checked in to the event.
+- `EVENT_CANCELLED` (409), `EVENT_REJECTED` (409), `EVENT_NOT_CHECKIN_ELIGIBLE` (409), or `EVENT_CHECKIN_CLOSED` (409): the event cannot accept attendance.
+- `AMBIGUOUS_STUDENT` (409): manual lookup matched more than one student.
+- `FORBIDDEN` (403): manual check-in or event attendance listing is outside the user's authorization.
 
 ## 9. Database relationships (text ERD)
 
